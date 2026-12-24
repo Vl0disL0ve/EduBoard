@@ -1,0 +1,185 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>EduBoard — Интерактивная доска для обучения и проектирования</title>
+
+    <!-- Стили библиотек для рендера формул LaTeX (KaTeX) и подсветки синтаксиса кода (Highlight.js) -->
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css">
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/highlightjs/cdn-release@11.9.0/build/styles/atom-one-dark.min.css">
+    <link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+    <!-- Верхняя панель статуса, справки и файловых операций -->
+    <header class="topbar">
+        <div class="brand">
+            <span class="logo-dot"></span>
+            <strong>EduBoard</strong>
+            <span class="badge offline" id="connection-status">Offline</span>
+        </div>
+
+        <div class="top-actions">
+            <button id="btn-help" class="btn" title="Справочник по Markdown, LaTeX и Mermaid">📖 Справка</button>
+            <button id="btn-undo" class="btn edit-only" title="Отменить штрих (Ctrl+Z)">↩</button>
+            <button id="btn-import" class="btn edit-only" title="Загрузить файл .eduboard">📂 Импорт</button>
+            <button id="btn-export" class="btn btn-primary" title="Сохранить в файл .eduboard">💾 Экспорт</button>
+            <button id="btn-export-png" class="btn" title="Скриншот доски PNG">🖼️ PNG</button>
+            <button id="btn-clear" class="btn btn-danger edit-only" title="Очистить доску">🗑</button>
+            <input type="file" id="import-file-input" accept=".json,.eduboard" hidden>
+            <input type="file" id="image-file-input" accept="image/*" hidden>
+        </div>
+    </header>
+
+    <!-- Плавающий тулбар инструментов -->
+    <aside class="toolbar">
+        <button class="tool-btn active" data-tool="select" title="Выделение и перемещение объектов">↖️</button>
+        <button class="tool-btn" data-tool="pan" title="Рука / Сдвиг холста (ПКМ или Пробел)">✋</button>
+        <div class="divider"></div>
+        <button class="tool-btn edit-tool" data-tool="pen" title="Кисть (рисует поверх объектов)">✏️</button>
+        <button class="tool-btn edit-tool" data-tool="eraser" title="Мягкий ластик">🧽</button>
+        <button class="tool-btn edit-tool" data-tool="shape" title="Геометрические фигуры">🔷</button>
+        <button class="tool-btn edit-tool" id="btn-add-image" title="Вставить фото (или Ctrl+V)">🖼️</button>
+        <div class="divider"></div>
+        <button class="tool-btn edit-tool" data-tool="card" title="Блок Markdown / LaTeX / Код">📝</button>
+        <button class="tool-btn edit-tool" data-tool="uml" title="Диаграмма Mermaid / UML">🏛️</button>
+        <button class="tool-btn edit-tool" data-tool="link" title="Стрелка / Связь">🔗</button>
+        <button class="tool-btn mobile-only" id="btn-toggle-props" title="Настройки кисти и цвета">🎨</button>
+    </aside>
+
+    <!-- Контекстная панель свойств инструмента, палитры и настроек фигур/стрелок -->
+    <aside class="properties-panel" id="properties-panel">
+        <!-- Настройки для инструмента "Фигура" -->
+        <div id="shape-settings" class="prop-group" style="display: none;">
+            <label>Тип фигуры:</label>
+            <select id="shape-type-select" class="prop-select">
+                <option value="rect">⬜ Прямоугольник</option>
+                <option value="circle">⚪ Круг / Эллипс</option>
+                <option value="triangle">🔺 Равнобедренный треуг.</option>
+                <option value="right_triangle">📐 Прямоугольный треуг.</option>
+                <option value="diamond">💠 Ромб</option>
+            </select>
+            <div class="row-between">
+                <span>Заливка:</span>
+                <input type="color" id="shape-fill-picker" value="#dbeafe">
+                <label class="inline-chk"><input type="checkbox" id="shape-fill-transparent" checked> Прозр.</label>
+            </div>
+        </div>
+
+        <!-- Настройки для выделенной стрелки связи -->
+        <div id="link-settings" class="prop-group" style="display: none;">
+            <label>Настройка стрелки:</label>
+            <div class="row-between">
+                <input type="color" id="link-color-picker" value="#475569">
+                <select id="link-style-select" class="prop-select">
+                    <option value="solid">Сплошная</option>
+                    <option value="dashed">Пунктир</option>
+                </select>
+                <select id="link-arrow-select" class="prop-select">
+                    <option value="end">→</option>
+                    <option value="both">↔</option>
+                    <option value="none">—</option>
+                </select>
+            </div>
+            <div class="row-between">
+                <button id="btn-link-label" class="btn-mini">🏷️ Подпись</button>
+                <button id="btn-link-delete" class="btn-mini danger">🗑 Удалить</button>
+            </div>
+        </div>
+
+        <!-- Палитра, закладки цветов и толщина -->
+        <div class="prop-group">
+            <label>Цвет контура / кисти:</label>
+            <div class="color-controls">
+                <input type="color" id="color-picker" value="#2563eb">
+                <button id="btn-save-color" class="btn-small" title="Добавить в закладки">★</button>
+            </div>
+        </div>
+
+        <div class="prop-group">
+            <label>Закладки цветов:</label>
+            <div class="swatches" id="color-swatches"></div>
+        </div>
+
+        <div class="prop-group">
+            <label>Толщина: <span id="size-value">3</span>px</label>
+            <input type="range" id="brush-size" min="1" max="30" value="3">
+        </div>
+
+        <div class="hint-box" id="tool-hint">
+            Выделите объекты рамкой или <b>Shift+клик</b>. Правая кнопка мыши двигает холст.
+        </div>
+    </aside>
+
+    <!-- Многослойное рабочее пространство (Сетка -> Карточки -> Стрелки -> Рисунки -> Курсоры) -->
+    <main id="workspace">
+        <canvas id="grid-canvas"></canvas>
+        <div id="nodes-layer"></div>
+        <svg id="connections-layer">
+            <defs id="arrow-defs"></defs>
+            <g id="connections-group"></g>
+        </svg>
+        <canvas id="board-canvas"></canvas>
+        <div id="cursors-layer"></div>
+    </main>
+
+    <!-- Модальное окно справочника по синтаксису разметки -->
+    <div id="help-modal" class="modal-backdrop" style="display: none;">
+        <div class="modal-window">
+            <div class="modal-header">
+                <strong>📖 Справочник разметки EduBoard (Markdown / LaTeX / Mermaid)</strong>
+                <button id="btn-close-help" class="btn-mini">✕</button>
+            </div>
+            <div class="modal-content">
+                <h4>1. Markdown и блоки кода</h4>
+                <pre># Заголовок 1   ## Заголовок 2
+**Жирный текст**, *Курсив*, `встроенный код`
+- Пункт списка 1
+- Пункт списка 2
+
+```python
+def hello():
+    return "Подсветка синтаксиса!"
+```</pre>
+
+                <h4>2. Математические формулы (LaTeX)</h4>
+                <pre>Внутри строки: $E = mc^2$ или $\alpha + \beta = \gamma$
+Блочная формула по центру:
+$$ \int_{a}^{b} f(x)\,dx = F(b) - F(a) $$
+Дроби и корни: $\frac{-b \pm \sqrt{b^2 - 4ac}}{2a}$</pre>
+
+                <h4>3. UML и блок-схемы (Mermaid)</h4>
+                <pre>classDiagram
+    class User {
+        +int id
+        +login() bool
+    }
+    User --> Board : редактирует</pre>
+            </div>
+        </div>
+    </div>
+
+    <!-- Индикатор и управление масштабом -->
+    <footer class="zoom-bar">
+        <button id="zoom-out">−</button>
+        <span id="zoom-level">100%</span>
+        <button id="zoom-in">+</button>
+        <button id="zoom-reset" title="Сбросить камеру">⟲</button>
+    </footer>
+
+    <!-- Внешние библиотеки рендера и скриншотов -->
+    <script src="https://cdn.jsdelivr.net/npm/marked/marked.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/contrib/auto-render.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/gh/highlightjs/cdn-release@11.9.0/build/highlight.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/mermaid@10/dist/mermaid.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/html2canvas@1.4.1/dist/html2canvas.min.js"></script>
+
+    <!-- Модули приложения -->
+    <script src="js/state.js"></script>
+    <script src="js/canvas.js"></script>
+    <script src="js/nodes.js"></script>
+    <script src="js/sync.js"></script>
+    <script src="js/app.js"></script>
+</body>
+</html>

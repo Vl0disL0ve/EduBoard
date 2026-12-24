@@ -1,0 +1,24 @@
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+venv/
+.venv/
+env/
+
+# Локальная база данных SQLite и логи сервера
+backend/eduboard.db
+*.db
+*.sqlite
+*.sqlite3
+*.log
+
+# Тестовые выгрузки доски и скриншоты
+*.eduboard
+*.png
+
+# Настройки редакторов и ОС
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
